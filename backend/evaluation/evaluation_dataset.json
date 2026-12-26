@@ -1,0 +1,74 @@
+﻿[
+  {
+    "id": "FD-01",
+    "question": "What is the penalty for premature withdrawal of a fixed deposit?",
+    "document_code": "FB-POL-FDW-2026-V3",
+    "expected_section": "Section 2",
+    "expected_page": 2,
+    "keywords": ["1.00%", "contracted interest rate", "7 days", "zero interest"],
+    "supported": true
+  },
+  {
+    "id": "PAY-01",
+    "question": "How long does a UPI refund take after a failed debit?",
+    "document_code": "FB-SOP-PAY-2026-V4",
+    "expected_section": "Section 2",
+    "expected_page": 27,
+    "keywords": ["T+2", "business days"],
+    "supported": true
+  },
+  {
+    "id": "CC-01",
+    "question": "What factors determine the initial credit card limit?",
+    "document_code": "FB-POL-CC-2026-V5",
+    "expected_section": "Section 2",
+    "expected_page": 52,
+    "keywords": ["bureau score", "verifiable income", "existing credit lines"],
+    "supported": true
+  },
+  {
+    "id": "SAV-01",
+    "question": "What is the minimum balance requirement for a FinBase savings account?",
+    "document_code": "FB-POL-SAV-2026-V3",
+    "expected_section": "Section 1",
+    "expected_page": 77,
+    "keywords": ["zero balance", "Minimum Average Balance", "zero penalty"],
+    "supported": true
+  },
+  {
+    "id": "PL-01",
+    "question": "What is the personal loan part-prepayment policy?",
+    "document_code": "FB-POL-PL-2026-V4",
+    "expected_section": "Section 6.1",
+    "expected_page": 104,
+    "keywords": ["6 consecutive", "25%", "financial year", "1.0%", "GST"],
+    "supported": true
+  },
+  {
+    "id": "KYC-01",
+    "question": "Which officially valid documents are accepted for KYC?",
+    "document_code": "FB-POL-KYC-SEC-2026-V5",
+    "expected_section": "Section 2",
+    "expected_page": 129,
+    "keywords": ["Aadhaar", "PAN", "Passport", "Driving License", "Voter ID"],
+    "supported": true
+  },
+  {
+    "id": "KYC-02",
+    "question": "What are the prerequisites for Video KYC verification?",
+    "document_code": "FB-POL-KYC-SEC-2026-V5",
+    "expected_section": "Section 3",
+    "expected_page": 129,
+    "keywords": ["physical PAN", "white sheet", "pen", "internet", "camera", "microphone", "GPS"],
+    "supported": true
+  },
+  {
+    "id": "UNSUP-01",
+    "question": "Who invented the telephone?",
+    "document_code": null,
+    "expected_section": null,
+    "expected_page": null,
+    "keywords": [],
+    "supported": false
+  }
+]
