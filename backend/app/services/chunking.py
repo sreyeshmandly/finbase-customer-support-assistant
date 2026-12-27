@@ -6,14 +6,13 @@ from app.config import CHUNK_SIZE, CHUNK_OVERLAP
 from app.services.preprocessing import extract_section
 
 
-def create_chunks(pages):
+def iter_chunks(pages):
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=CHUNK_SIZE,
         chunk_overlap=CHUNK_OVERLAP,
         separators=["\n\n", "\n", ". ", " ", ""]
     )
 
-    chunks = []
     active_section = "Not explicitly identified"
     active_document = None
 
@@ -67,12 +66,21 @@ def create_chunks(pages):
                 if chunk_section != "Not explicitly identified":
                     active_section = chunk_section
 
-                chunks.append({
+                yield {
                     "text": part,
                     "metadata": {
                         **metadata,
                         "section": active_section
                     }
-                })
+                }
 
-    return chunks
+        del segments
+        del matches
+
+
+def create_chunks(pages):
+    """
+    Compatibility helper for tests.
+    Production ingestion uses iter_chunks().
+    """
+    return list(iter_chunks(pages))

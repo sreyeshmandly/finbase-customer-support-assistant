@@ -5,8 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import FRONTEND_URL
 from app.routes.chat import router as chat_router
-from app.services.document_loader import load_pdf
-from app.services.chunking import create_chunks
+from app.services.document_loader import iter_pdf_pages
+from app.services.chunking import iter_chunks
 from app.services.retriever import (
     get_collection,
     reset_collection,
@@ -19,33 +19,21 @@ from app.services.retriever import (
 async def lifespan(app: FastAPI):
     collection = get_collection()
 
-    if collection_needs_rebuild(collection):
+    needs_rebuild = collection_needs_rebuild(collection)
+    is_empty = collection.count() == 0
+
+    if needs_rebuild:
         print(
             "[FinBase] Embedding model changed. "
-            "Rebuilding the vector collection."
+            "Rebuilding vector collection."
         )
-
-        pages = load_pdf()
-        chunks = create_chunks(pages)
 
         reset_collection()
-        stored_count = store_chunks(chunks)
 
+    elif is_empty:
         print(
-            f"[FinBase] Re-ingestion completed. "
-            f"Stored chunks: {stored_count}"
-        )
-
-    elif collection.count() == 0:
-        print("[FinBase] Empty vector store. Starting knowledge-base ingestion.")
-
-        pages = load_pdf()
-        chunks = create_chunks(pages)
-
-        stored_count = store_chunks(chunks)
-
-        print(
-            f"[FinBase] Ingestion completed. Stored chunks: {stored_count}"
+            "[FinBase] Empty vector store. "
+            "Starting streaming knowledge-base ingestion."
         )
 
     else:
@@ -54,12 +42,26 @@ async def lifespan(app: FastAPI):
             f"{collection.count()} chunks."
         )
 
+    if needs_rebuild or is_empty:
+        pages = iter_pdf_pages()
+        chunks = iter_chunks(pages)
+
+        stored_count = store_chunks(chunks)
+
+        print(
+            f"[FinBase] Ingestion completed. "
+            f"Stored chunks: {stored_count}"
+        )
+
     yield
 
 
 app = FastAPI(
     title="FinBase AI Customer Support Assistant",
-    description="Grounded financial customer support using Retrieval-Augmented Generation.",
+    description=(
+        "Grounded financial customer support "
+        "using Retrieval-Augmented Generation."
+    ),
     version="1.0.0",
     lifespan=lifespan
 )
@@ -72,7 +74,11 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
-app.include_router(chat_router, prefix="/api", tags=["Customer Support"])
+app.include_router(
+    chat_router,
+    prefix="/api",
+    tags=["Customer Support"]
+)
 
 
 @app.get("/")

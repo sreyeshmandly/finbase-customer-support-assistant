@@ -1,4 +1,5 @@
 ﻿import re
+from itertools import islice
 import chromadb
 
 from app.config import (
@@ -120,17 +121,23 @@ def collection_needs_rebuild(collection):
 
 def store_chunks(chunks):
     collection = get_collection()
-    batch_size = 16
+    batch_size = 4
+    total_stored = 0
 
-    for start in range(0, len(chunks), batch_size):
-        batch = chunks[start:start + batch_size]
+    iterator = iter(chunks)
+
+    while True:
+        batch = list(islice(iterator, batch_size))
+
+        if not batch:
+            break
 
         texts = [item["text"] for item in batch]
         metadatas = [item["metadata"] for item in batch]
 
         ids = [
-            f"finbase-chunk-{index}"
-            for index in range(start, start + len(batch))
+            f"finbase-chunk-{total_stored + index}"
+            for index in range(len(batch))
         ]
 
         embeddings = embed_texts(texts)
@@ -142,15 +149,19 @@ def store_chunks(chunks):
             embeddings=embeddings
         )
 
+        total_stored += len(batch)
+
         print(
-            f"[FinBase] Indexed "
-            f"{min(start + len(batch), len(chunks))}/{len(chunks)} chunks."
+            f"[FinBase] Indexed {total_stored} chunks."
         )
 
-        del embeddings, texts, metadatas, ids, batch
+        del embeddings
+        del texts
+        del metadatas
+        del ids
+        del batch
 
     return collection.count()
-
 
 def identify_document(query):
     lowered = query.lower()
@@ -351,3 +362,4 @@ def search_chunks(query, top_k=5):
     matches.sort(key=lambda item: item["ranking_distance"])
 
     return matches[:top_k]
+
