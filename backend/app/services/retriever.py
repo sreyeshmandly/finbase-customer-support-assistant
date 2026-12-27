@@ -99,22 +99,35 @@ def reset_collection():
 def store_chunks(chunks):
     collection = get_collection()
 
-    texts = [item["text"] for item in chunks]
-    metadatas = [item["metadata"] for item in chunks]
-    ids = [f"finbase-chunk-{i}" for i in range(len(chunks))]
-    embeddings = embed_texts(texts)
-
-    batch_size = 100
+    # Embed and insert small batches instead of embedding the full
+    # knowledge base in memory at once.
+    batch_size = 16
 
     for start in range(0, len(chunks), batch_size):
-        end = start + batch_size
+        batch = chunks[start:start + batch_size]
+
+        texts = [item["text"] for item in batch]
+        metadatas = [item["metadata"] for item in batch]
+        ids = [
+            f"finbase-chunk-{index}"
+            for index in range(start, start + len(batch))
+        ]
+
+        embeddings = embed_texts(texts)
 
         collection.add(
-            ids=ids[start:end],
-            documents=texts[start:end],
-            metadatas=metadatas[start:end],
-            embeddings=embeddings[start:end]
+            ids=ids,
+            documents=texts,
+            metadatas=metadatas,
+            embeddings=embeddings
         )
+
+        print(
+            f"[FinBase] Indexed {min(start + len(batch), len(chunks))}"
+            f"/{len(chunks)} chunks."
+        )
+
+        del embeddings, texts, metadatas, ids, batch
 
     return collection.count()
 
@@ -201,7 +214,6 @@ def search_chunks(query, top_k=5):
 
     lowered_query = query.lower()
 
-    # Additional targeted retrieval for failed UPI debit policies.
     is_failed_upi_query = (
         document_code == "FB-SOP-PAY-2026-V4"
         and any(term in lowered_query for term in (
@@ -250,16 +262,12 @@ def search_chunks(query, top_k=5):
         ):
             ranking_adjustment -= 0.08
 
-        # Failed UPI debit: prioritize the actual Section 2 policy.
         if is_failed_upi_query:
             if (
                 section.startswith("section 2:")
                 and any(term in text for term in (
-                    "failed transaction",
-                    "failed upi",
-                    "auto-reversal",
-                    "automatic reversal",
-                    "t+2"
+                    "failed transaction", "failed upi",
+                    "auto-reversal", "automatic reversal", "t+2"
                 ))
             ):
                 ranking_adjustment -= 0.25
@@ -309,7 +317,6 @@ def search_chunks(query, top_k=5):
         ):
             ranking_adjustment -= 0.08
 
-        # Prioritize the detailed Video KYC prerequisites section.
         if (
             code == "FB-POL-KYC-SEC-2026-V5"
             and "video kyc" in lowered_query
