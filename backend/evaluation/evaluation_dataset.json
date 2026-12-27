@@ -70,5 +70,16 @@
     "expected_page": null,
     "keywords": [],
     "supported": false
+  },
+  {
+    "id": "FD-FOLLOWUP-01",
+    "question": "What happens if I close it within 7 days?",
+    "context_question": "What is the premature withdrawal penalty for a fixed deposit?",
+    "document_code": "FB-POL-FDW-2026-V3",
+    "expected_section": "Section 2",
+    "expected_page": 2,
+    "keywords": ["zero interest", "7 days"],
+    "supported": true,
+    "follow_up": true
   }
 ]

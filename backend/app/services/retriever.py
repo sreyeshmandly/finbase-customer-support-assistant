@@ -173,18 +173,58 @@ def search_chunks(query, top_k=5):
     result = collection.query(**query_args)
 
     matches = []
+    seen = set()
 
-    for i, text in enumerate(result["documents"][0]):
-        metadata = result["metadatas"][0][i]
-        distance = float(result["distances"][0][i])
+    def add_results(search_result):
+        for i, text in enumerate(search_result["documents"][0]):
+            metadata = search_result["metadatas"][0][i]
+            distance = float(search_result["distances"][0][i])
 
-        matches.append({
-            "text": text,
-            "metadata": metadata,
-            "distance": distance
-        })
+            key = (
+                metadata.get("document_code"),
+                metadata.get("page"),
+                text
+            )
+
+            if key in seen:
+                continue
+
+            seen.add(key)
+
+            matches.append({
+                "text": text,
+                "metadata": metadata,
+                "distance": distance
+            })
+
+    add_results(result)
 
     lowered_query = query.lower()
+
+    # Additional targeted retrieval for failed UPI debit policies.
+    is_failed_upi_query = (
+        document_code == "FB-SOP-PAY-2026-V4"
+        and any(term in lowered_query for term in (
+            "failed", "debit", "deducted", "reversal",
+            "refund", "auto-reversal"
+        ))
+    )
+
+    if is_failed_upi_query:
+        policy_query = (
+            "Section 2 failed transactions auto reversal SLA "
+            "failed UPI transaction amount debited account "
+            "automatic reversal T+2 business days"
+        )
+
+        policy_result = collection.query(
+            query_embeddings=[embed_query(policy_query)],
+            n_results=min(max(top_k * 12, 60), count),
+            where={"document_code": document_code},
+            include=["documents", "metadatas", "distances"]
+        )
+
+        add_results(policy_result)
 
     for item in matches:
         text = item["text"].lower()
@@ -209,6 +249,23 @@ def search_chunks(query, top_k=5):
             and "section 2: premature liquidation and penalties" in section
         ):
             ranking_adjustment -= 0.08
+
+        # Failed UPI debit: prioritize the actual Section 2 policy.
+        if is_failed_upi_query:
+            if (
+                section.startswith("section 2:")
+                and any(term in text for term in (
+                    "failed transaction",
+                    "failed upi",
+                    "auto-reversal",
+                    "automatic reversal",
+                    "t+2"
+                ))
+            ):
+                ranking_adjustment -= 0.25
+
+            if "section 23:" in section:
+                ranking_adjustment += 0.08
 
         if (
             code == "FB-SOP-PAY-2026-V4"
