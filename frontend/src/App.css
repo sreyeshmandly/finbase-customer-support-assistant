@@ -275,3 +275,37 @@ body {
   .suggestion-copy strong { font-size: 13px; }
   .suggestion-copy small { font-size: 11px; }
 }
+
+/* ===== Recent Questions sidebar overflow fix ===== */
+
+.history-list {
+  width: 100%;
+  min-width: 0;
+}
+
+.history-list button {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  align-items: flex-start;
+}
+
+.history-list button > span:first-child {
+  flex: 0 0 13px;
+  margin-top: 2px;
+}
+
+.history-text {
+  display: -webkit-box;
+  flex: 1 1 0%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.5;
+}
+
