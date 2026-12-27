@@ -1,7 +1,12 @@
 ﻿import re
 import chromadb
 
-from app.config import VECTOR_DB_PATH, COLLECTION_NAME
+from app.config import (
+    VECTOR_DB_PATH,
+    COLLECTION_NAME,
+    EMBEDDING_MODEL,
+    EMBEDDING_DIMENSION,
+)
 from app.services.embeddings import embed_texts, embed_query
 
 _client = None
@@ -55,6 +60,14 @@ QUERY_EXPANSIONS = {
 }
 
 
+def expected_collection_metadata():
+    return {
+        "hnsw:space": "cosine",
+        "embedding_model": EMBEDDING_MODEL,
+        "embedding_dimension": EMBEDDING_DIMENSION,
+    }
+
+
 def get_client():
     global _client
 
@@ -71,7 +84,7 @@ def get_collection():
     if _collection is None:
         _collection = get_client().get_or_create_collection(
             name=COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine"}
+            metadata=expected_collection_metadata()
         )
 
     return _collection
@@ -90,17 +103,23 @@ def reset_collection():
 
     _collection = client.create_collection(
         name=COLLECTION_NAME,
-        metadata={"hnsw:space": "cosine"}
+        metadata=expected_collection_metadata()
     )
 
     return _collection
 
 
+def collection_needs_rebuild(collection):
+    metadata = collection.metadata or {}
+
+    return (
+        metadata.get("embedding_model") != EMBEDDING_MODEL
+        or metadata.get("embedding_dimension") != EMBEDDING_DIMENSION
+    )
+
+
 def store_chunks(chunks):
     collection = get_collection()
-
-    # Embed and insert small batches instead of embedding the full
-    # knowledge base in memory at once.
     batch_size = 16
 
     for start in range(0, len(chunks), batch_size):
@@ -108,6 +127,7 @@ def store_chunks(chunks):
 
         texts = [item["text"] for item in batch]
         metadatas = [item["metadata"] for item in batch]
+
         ids = [
             f"finbase-chunk-{index}"
             for index in range(start, start + len(batch))
@@ -123,8 +143,8 @@ def store_chunks(chunks):
         )
 
         print(
-            f"[FinBase] Indexed {min(start + len(batch), len(chunks))}"
-            f"/{len(chunks)} chunks."
+            f"[FinBase] Indexed "
+            f"{min(start + len(batch), len(chunks))}/{len(chunks)} chunks."
         )
 
         del embeddings, texts, metadatas, ids, batch
@@ -160,7 +180,6 @@ def expand_query(query):
 
 def search_chunks(query, top_k=5):
     collection = get_collection()
-
     count = collection.count()
 
     if count == 0:

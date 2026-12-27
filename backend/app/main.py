@@ -7,15 +7,23 @@ from app.config import FRONTEND_URL
 from app.routes.chat import router as chat_router
 from app.services.document_loader import load_pdf
 from app.services.chunking import create_chunks
-from app.services.retriever import get_collection, reset_collection, store_chunks
+from app.services.retriever import (
+    get_collection,
+    reset_collection,
+    store_chunks,
+    collection_needs_rebuild,
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     collection = get_collection()
 
-    if collection.count() == 0:
-        print("[FinBase] Empty vector store. Starting knowledge-base ingestion.")
+    if collection_needs_rebuild(collection):
+        print(
+            "[FinBase] Embedding model changed. "
+            "Rebuilding the vector collection."
+        )
 
         pages = load_pdf()
         chunks = create_chunks(pages)
@@ -23,9 +31,28 @@ async def lifespan(app: FastAPI):
         reset_collection()
         stored_count = store_chunks(chunks)
 
-        print(f"[FinBase] Ingestion completed. Stored chunks: {stored_count}")
+        print(
+            f"[FinBase] Re-ingestion completed. "
+            f"Stored chunks: {stored_count}"
+        )
+
+    elif collection.count() == 0:
+        print("[FinBase] Empty vector store. Starting knowledge-base ingestion.")
+
+        pages = load_pdf()
+        chunks = create_chunks(pages)
+
+        stored_count = store_chunks(chunks)
+
+        print(
+            f"[FinBase] Ingestion completed. Stored chunks: {stored_count}"
+        )
+
     else:
-        print(f"[FinBase] Existing knowledge base loaded: {collection.count()} chunks.")
+        print(
+            f"[FinBase] Existing knowledge base loaded: "
+            f"{collection.count()} chunks."
+        )
 
     yield
 

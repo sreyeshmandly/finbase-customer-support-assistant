@@ -1,47 +1,69 @@
-﻿import os
+﻿from functools import lru_cache
 
-# Limit CPU thread usage to reduce memory and CPU pressure.
-os.environ["OMP_NUM_THREADS"] = "1"
-os.environ["MKL_NUM_THREADS"] = "1"
-os.environ["TOKENIZERS_PARALLELISM"] = "false"
+from google import genai
+from google.genai import types
 
-from functools import lru_cache
-from sentence_transformers import SentenceTransformer
-
-from app.config import EMBEDDING_MODEL
+from app.config import (
+    GEMINI_API_KEY,
+    EMBEDDING_MODEL,
+    EMBEDDING_DIMENSION,
+)
 
 
 @lru_cache(maxsize=1)
-def get_embedding_model():
-    return SentenceTransformer(
-        EMBEDDING_MODEL,
-        device="cpu"
+def get_embedding_client():
+    if not GEMINI_API_KEY:
+        raise RuntimeError(
+            "GEMINI_API_KEY is missing. Configure it in backend/.env."
+        )
+
+    return genai.Client(api_key=GEMINI_API_KEY)
+
+
+def _embed_batch(texts, task_type):
+    if not texts:
+        return []
+
+    client = get_embedding_client()
+
+    response = client.models.embed_content(
+        model=EMBEDDING_MODEL,
+        contents=texts,
+        config=types.EmbedContentConfig(
+            task_type=task_type,
+            output_dimensionality=EMBEDDING_DIMENSION,
+        ),
     )
+
+    embeddings = response.embeddings or []
+
+    if len(embeddings) != len(texts):
+        raise RuntimeError(
+            f"Expected {len(texts)} embeddings, received {len(embeddings)}."
+        )
+
+    vectors = [item.values for item in embeddings]
+
+    for vector in vectors:
+        if not vector or len(vector) != EMBEDDING_DIMENSION:
+            raise RuntimeError(
+                "Gemini returned an unexpected embedding dimension."
+            )
+
+    return vectors
 
 
 def embed_texts(texts):
-    model = get_embedding_model()
-
-    vectors = model.encode(
+    return _embed_batch(
         texts,
-        normalize_embeddings=True,
-        show_progress_bar=False,
-        batch_size=4,
-        convert_to_numpy=True
+        task_type="RETRIEVAL_DOCUMENT"
     )
-
-    return vectors.tolist()
 
 
 def embed_query(text):
-    model = get_embedding_model()
-
-    vector = model.encode(
+    vectors = _embed_batch(
         [text],
-        normalize_embeddings=True,
-        show_progress_bar=False,
-        batch_size=1,
-        convert_to_numpy=True
+        task_type="RETRIEVAL_QUERY"
     )
 
-    return vector[0].tolist()
+    return vectors[0]
