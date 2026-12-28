@@ -20,37 +20,39 @@ async def lifespan(app: FastAPI):
     collection = get_collection()
 
     needs_rebuild = collection_needs_rebuild(collection)
-    is_empty = collection.count() == 0
 
     if needs_rebuild:
         print(
-            "[FinBase] Embedding model changed. "
+            "[FinBase] Embedding configuration changed. "
             "Rebuilding vector collection."
         )
+        collection = reset_collection()
 
-        reset_collection()
+    metadata = collection.metadata or {}
+    ingestion_complete = (
+        metadata.get("ingestion_status") == "complete"
+    )
 
-    elif is_empty:
+    if ingestion_complete:
         print(
-            "[FinBase] Empty vector store. "
-            "Starting streaming knowledge-base ingestion."
-        )
-
-    else:
-        print(
-            f"[FinBase] Existing knowledge base loaded: "
+            f"[FinBase] Existing completed knowledge base loaded: "
             f"{collection.count()} chunks."
         )
+    else:
+        print(
+            f"[FinBase] Knowledge base ingestion incomplete. "
+            f"Existing chunks: {collection.count()}. "
+            f"Resuming ingestion."
+        )
 
-    if needs_rebuild or is_empty:
         pages = iter_pdf_pages()
         chunks = iter_chunks(pages)
 
         stored_count = store_chunks(chunks)
 
         print(
-            f"[FinBase] Ingestion completed. "
-            f"Stored chunks: {stored_count}"
+            f"[FinBase] Knowledge base ready. "
+            f"Stored chunks: {stored_count}."
         )
 
     yield
@@ -91,4 +93,16 @@ def root():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok"}
+    collection = get_collection()
+    metadata = collection.metadata or {}
+
+    ready = (
+        metadata.get("ingestion_status") == "complete"
+        and collection.count() > 0
+    )
+
+    return {
+        "status": "ok" if ready else "initializing",
+        "knowledge_base_ready": ready,
+        "indexed_chunks": collection.count()
+    }

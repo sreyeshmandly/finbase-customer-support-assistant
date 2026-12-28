@@ -122,7 +122,7 @@ def collection_needs_rebuild(collection):
 def store_chunks(chunks):
     collection = get_collection()
     batch_size = 4
-    total_stored = 0
+    processed_count = 0
 
     iterator = iter(chunks)
 
@@ -136,30 +136,62 @@ def store_chunks(chunks):
         metadatas = [item["metadata"] for item in batch]
 
         ids = [
-            f"finbase-chunk-{total_stored + index}"
+            f"finbase-chunk-{processed_count + index}"
             for index in range(len(batch))
         ]
 
-        embeddings = embed_texts(texts)
+        # Resume safely: do not re-embed chunks already stored.
+        existing = collection.get(ids=ids)
+        existing_ids = set(existing.get("ids", []))
 
-        collection.add(
-            ids=ids,
-            documents=texts,
-            metadatas=metadatas,
-            embeddings=embeddings
-        )
+        missing_items = [
+            index
+            for index, chunk_id in enumerate(ids)
+            if chunk_id not in existing_ids
+        ]
 
-        total_stored += len(batch)
+        if missing_items:
+            missing_texts = [texts[index] for index in missing_items]
+            missing_metadatas = [
+                metadatas[index] for index in missing_items
+            ]
+            missing_ids = [ids[index] for index in missing_items]
+
+            embeddings = embed_texts(missing_texts)
+
+            collection.upsert(
+                ids=missing_ids,
+                documents=missing_texts,
+                metadatas=missing_metadatas,
+                embeddings=embeddings
+            )
+
+            del embeddings
+            del missing_texts
+            del missing_metadatas
+            del missing_ids
+
+        processed_count += len(batch)
 
         print(
-            f"[FinBase] Indexed {total_stored} chunks."
+            f"[FinBase] Processed {processed_count} chunks. "
+            f"Stored: {collection.count()}."
         )
 
-        del embeddings
         del texts
         del metadatas
         del ids
         del batch
+
+    # Mark complete only after the entire PDF has been processed.
+    metadata = dict(collection.metadata or {})
+    metadata["ingestion_status"] = "complete"
+    collection.modify(metadata=metadata)
+
+    print(
+        f"[FinBase] Ingestion completed. "
+        f"Total stored: {collection.count()} chunks."
+    )
 
     return collection.count()
 
@@ -362,4 +394,5 @@ def search_chunks(query, top_k=5):
     matches.sort(key=lambda item: item["ranking_distance"])
 
     return matches[:top_k]
+
 
