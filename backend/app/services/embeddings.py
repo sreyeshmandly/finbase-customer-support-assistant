@@ -17,7 +17,12 @@ def get_embedding_client():
             "GEMINI_API_KEY is missing. Configure it in backend/.env."
         )
 
-    return genai.Client(api_key=GEMINI_API_KEY)
+    return genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options=types.HttpOptions(
+            timeout=120000
+        )
+    )
 
 
 def _embed_batch(texts, task_type):
@@ -25,6 +30,13 @@ def _embed_batch(texts, task_type):
         return []
 
     client = get_embedding_client()
+
+    print(
+        f"[FinBase] Gemini embedding request started. "
+        f"Model: {EMBEDDING_MODEL}, "
+        f"Items: {len(texts)}, Task: {task_type}.",
+        flush=True
+    )
 
     response = client.models.embed_content(
         model=EMBEDDING_MODEL,
@@ -49,6 +61,12 @@ def _embed_batch(texts, task_type):
             raise RuntimeError(
                 "Gemini returned an unexpected embedding dimension."
             )
+
+    print(
+        f"[FinBase] Gemini embedding request completed. "
+        f"Items: {len(vectors)}.",
+        flush=True
+    )
 
     return vectors
 

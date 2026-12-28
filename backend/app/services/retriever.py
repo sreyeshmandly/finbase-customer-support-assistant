@@ -9,6 +9,7 @@ from app.config import (
     EMBEDDING_DIMENSION,
 )
 from app.services.embeddings import embed_texts, embed_query
+from app.services.ingestion_state import update_ingestion_state
 
 _client = None
 _collection = None
@@ -151,6 +152,7 @@ def store_chunks(chunks):
         ]
 
         if missing_items:
+            print(f"[FinBase] Embedding batch starting at chunk {processed_count + 1}.", flush=True)
             missing_texts = [texts[index] for index in missing_items]
             missing_metadatas = [
                 metadatas[index] for index in missing_items
@@ -159,6 +161,7 @@ def store_chunks(chunks):
 
             embeddings = embed_texts(missing_texts)
 
+            print("[FinBase] Storing embedded batch in ChromaDB.", flush=True)
             collection.upsert(
                 ids=missing_ids,
                 documents=missing_texts,
@@ -172,6 +175,9 @@ def store_chunks(chunks):
             del missing_ids
 
         processed_count += len(batch)
+        current_count = collection.count()
+        update_ingestion_state(indexed_chunks=current_count)
+        print(f"[FinBase] Health progress updated: {current_count} chunks.", flush=True)
 
         print(
             f"[FinBase] Processed {processed_count} chunks. "
@@ -394,5 +400,6 @@ def search_chunks(query, top_k=5):
     matches.sort(key=lambda item: item["ranking_distance"])
 
     return matches[:top_k]
+
 
 
