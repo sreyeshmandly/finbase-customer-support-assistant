@@ -122,7 +122,7 @@ def collection_needs_rebuild(collection):
 
 def store_chunks(chunks):
     collection = get_collection()
-    batch_size = 4
+    batch_size = 32
     processed_count = 0
 
     iterator = iter(chunks)
@@ -400,6 +400,7 @@ def search_chunks(query, top_k=5):
     matches.sort(key=lambda item: item["ranking_distance"])
 
     return matches[:top_k]
+
 
 
 
