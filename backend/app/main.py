@@ -1,4 +1,6 @@
-﻿from contextlib import asynccontextmanager
+﻿import threading
+import traceback
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,36 +15,59 @@ from app.services.retriever import (
     store_chunks,
     collection_needs_rebuild,
 )
+from app.services.ingestion_state import (
+    update_ingestion_state,
+    get_ingestion_state,
+)
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    collection = get_collection()
-
-    needs_rebuild = collection_needs_rebuild(collection)
-
-    if needs_rebuild:
-        print(
-            "[FinBase] Embedding configuration changed. "
-            "Rebuilding vector collection."
+def ingest_knowledge_base():
+    try:
+        update_ingestion_state(
+            status="initializing",
+            error=None
         )
-        collection = reset_collection()
 
-    metadata = collection.metadata or {}
-    ingestion_complete = (
-        metadata.get("ingestion_status") == "complete"
-    )
+        print("[FinBase] Background knowledge base initialization started.")
 
-    if ingestion_complete:
-        print(
-            f"[FinBase] Existing completed knowledge base loaded: "
-            f"{collection.count()} chunks."
+        collection = get_collection()
+
+        needs_rebuild = collection_needs_rebuild(collection)
+
+        if needs_rebuild:
+            print(
+                "[FinBase] Embedding configuration changed. "
+                "Rebuilding vector collection."
+            )
+            collection = reset_collection()
+
+        existing_count = collection.count()
+
+        update_ingestion_state(
+            status="initializing",
+            indexed_chunks=existing_count
         )
-    else:
+
+        metadata = collection.metadata or {}
+        ingestion_complete = (
+            metadata.get("ingestion_status") == "complete"
+        )
+
+        if ingestion_complete and existing_count > 0:
+            print(
+                f"[FinBase] Existing completed knowledge base loaded: "
+                f"{existing_count} chunks."
+            )
+
+            update_ingestion_state(
+                status="ready",
+                indexed_chunks=existing_count
+            )
+            return
+
         print(
             f"[FinBase] Knowledge base ingestion incomplete. "
-            f"Existing chunks: {collection.count()}. "
-            f"Resuming ingestion."
+            f"Existing chunks: {existing_count}. Resuming ingestion."
         )
 
         pages = iter_pdf_pages()
@@ -55,7 +80,43 @@ async def lifespan(app: FastAPI):
             f"Stored chunks: {stored_count}."
         )
 
+        update_ingestion_state(
+            status="ready",
+            indexed_chunks=stored_count
+        )
+
+    except Exception as exc:
+        print("[FinBase] Knowledge base initialization failed.")
+        traceback.print_exc()
+
+        try:
+            collection = get_collection()
+            indexed_chunks = collection.count()
+        except Exception:
+            indexed_chunks = 0
+
+        update_ingestion_state(
+            status="failed",
+            indexed_chunks=indexed_chunks,
+            error=type(exc).__name__
+        )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    print("[FinBase] Starting API server.")
+
+    ingestion_thread = threading.Thread(
+        target=ingest_knowledge_base,
+        name="finbase-ingestion",
+        daemon=True
+    )
+
+    ingestion_thread.start()
+
     yield
+
+    print("[FinBase] API server shutting down.")
 
 
 app = FastAPI(
@@ -85,24 +146,25 @@ app.include_router(
 
 @app.get("/")
 def root():
+    state = get_ingestion_state()
+
     return {
         "status": "ok",
-        "service": "FinBase AI Customer Support Assistant"
+        "service": "FinBase AI Customer Support Assistant",
+        "knowledge_base_status": state["status"]
     }
 
 
 @app.get("/api/health")
 def health():
-    collection = get_collection()
-    metadata = collection.metadata or {}
-
-    ready = (
-        metadata.get("ingestion_status") == "complete"
-        and collection.count() > 0
-    )
+    state = get_ingestion_state()
 
     return {
-        "status": "ok" if ready else "initializing",
-        "knowledge_base_ready": ready,
-        "indexed_chunks": collection.count()
+        "status": (
+            "ok" if state["status"] == "ready"
+            else state["status"]
+        ),
+        "knowledge_base_ready": state["status"] == "ready",
+        "indexed_chunks": state["indexed_chunks"],
+        "error": state["error"]
     }

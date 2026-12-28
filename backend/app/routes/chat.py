@@ -10,6 +10,7 @@ from app.config import TOP_K, MAX_DISTANCE, LOG_DIR
 from app.schemas.chat_schema import ChatRequest, ChatResponse, SourceReference
 from app.services.retriever import search_chunks
 from app.services.llm_service import generate_answer
+from app.services.ingestion_state import get_ingestion_state
 
 router = APIRouter()
 conversations = {}
@@ -111,14 +112,36 @@ def select_sources(matches):
 
 @router.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest):
-    request_started = time.perf_counter()
     question = request.question.strip()
 
+    # Validate input before checking knowledge-base readiness.
     if not question:
         raise HTTPException(
             status_code=400,
             detail="Question cannot be empty."
         )
+
+    state = get_ingestion_state()
+
+    if state["status"] != "ready":
+        if state["status"] == "failed":
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "The FinBase knowledge base could not be initialized. "
+                    "Please try again later."
+                )
+            )
+
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The FinBase knowledge base is initializing. "
+                "Please try again shortly."
+            )
+        )
+
+    request_started = time.perf_counter()
 
     conversation_id = request.conversation_id or str(uuid.uuid4())
     history = conversations.get(conversation_id, [])

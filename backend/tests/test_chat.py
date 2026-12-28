@@ -10,6 +10,15 @@ from app.routes import chat as chat_route
 def reset_conversations(tmp_path, monkeypatch):
     chat_route.conversations.clear()
     monkeypatch.setattr(chat_route, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(
+        chat_route,
+        "get_ingestion_state",
+        lambda: {
+            "status": "ready",
+            "indexed_chunks": 1,
+            "error": None
+        }
+    )
 
 
 def sample_match(page=2):
@@ -118,3 +127,4 @@ def test_empty_question_route_rejected():
         chat_route.chat(ChatRequest.model_construct(question=" "))
 
     assert exc.value.status_code == 400
+
