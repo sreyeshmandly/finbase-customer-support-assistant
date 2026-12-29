@@ -191,6 +191,7 @@ def store_chunks(chunks):
 
     # Mark complete only after the entire PDF has been processed.
     metadata = dict(collection.metadata or {})
+    metadata.pop("hnsw:space", None)
     metadata["ingestion_status"] = "complete"
     collection.modify(metadata=metadata)
 
@@ -400,6 +401,7 @@ def search_chunks(query, top_k=5):
     matches.sort(key=lambda item: item["ranking_distance"])
 
     return matches[:top_k]
+
 
 
 
